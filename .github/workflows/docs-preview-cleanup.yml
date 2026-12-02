@@ -1,0 +1,30 @@
+name: Documentation preview cleanup
+
+# Removes the pr/<number>/ preview from gh-pages once a pull request is closed.
+# pull_request_target gives write access for PRs from forks as well. That is
+# safe here because no PR code is checked out or run.
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  remove-preview:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Publishing an empty directory without keep_files deletes everything in
+      # destination_dir and leaves the rest of gh-pages alone.
+      - run: mkdir empty
+
+      - name: Remove preview
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ github.token }}
+          publish_dir: ./empty
+          destination_dir: pr/${{ github.event.pull_request.number }}
+          enable_jekyll: false
+          full_commit_message: "Remove preview for PR #${{ github.event.pull_request.number }}"
