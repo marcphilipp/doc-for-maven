@@ -1,0 +1,64 @@
+name: Documentation preview
+
+# Publishes the preview built by the "Documentation" workflow for a pull request.
+# This runs in the context of the default branch with write access, which PRs
+# from forks don't get. It must never check out or run code from the PR: the
+# downloaded artifact is untrusted and is only copied to gh-pages.
+
+on:
+  workflow_run:
+    workflows: [Documentation]
+    types: [completed]
+
+permissions: {}
+
+# gh-pages pushes from concurrent previews would race.
+concurrency:
+  group: docs-preview-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-preview:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview
+          path: preview
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Determine PR number
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          number=$(cat preview/pr-number)
+          [[ "$number" =~ ^[0-9]+$ ]] || { echo "Invalid PR number in artifact"; exit 1; }
+          # The artifact could name any PR: only accept the one this build ran for.
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .head.sha)
+          [[ "$sha" == "$HEAD_SHA" ]] || { echo "PR #$number is not at $HEAD_SHA"; exit 1; }
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy PR preview to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ github.token }}
+          publish_dir: ./preview/site
+          destination_dir: pr/${{ steps.pr.outputs.number }}
+          enable_jekyll: false
+          keep_files: true
+
+      - name: Comment PR with preview URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/pr/${{ steps.pr.outputs.number }}/
+        run: |
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "Docs preview for this PR: $URL"
