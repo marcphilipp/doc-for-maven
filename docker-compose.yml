@@ -1,0 +1,14 @@
+services:
+  docs:
+    build:
+      context: .
+      dockerfile: docs-site/Dockerfile
+    ports:
+      - "8086:8086"
+
+  catalogue:
+    build:
+      context: .
+      dockerfile: catalogue/Dockerfile
+    ports:
+      - "3000:3000"
